@@ -5,7 +5,7 @@ description: Verify immich-album-export changes end-to-end by running the CLI an
 
 # Verifying immich-album-export
 
-No tests exist; verify by running the app against a stub Immich server.
+Run `pytest` first (see README), then verify by running the app against a stub Immich server.
 
 ## Setup
 

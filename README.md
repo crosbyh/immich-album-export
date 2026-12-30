@@ -53,3 +53,10 @@ IMMICH_URL=... IMMICH_API_KEY=... python restore_album.py album-backup.json [--n
 | `IMMICH_URL`      | Base URL of your Immich instance     |
 | `IMMICH_API_KEY`  | Immich API key                       |
 | `EXPORT_DIR`      | Directory inside the container to write exports to |
+
+## Running the tests
+
+```sh
+pip install -r requirements-dev.txt
+pytest
+```

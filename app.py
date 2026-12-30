@@ -2,6 +2,7 @@
 
 import os
 import threading
+from pathlib import Path
 
 from flask import Flask, render_template_string, request, jsonify
 
@@ -148,6 +149,16 @@ HTML = """
 """
 
 
+def resolve_output_dir(subfolder):
+    """Return the directory to export to; raises ValueError if the subfolder
+    would land outside EXPORT_DIR (via "..", an absolute path, or a symlink)."""
+    base = Path(EXPORT_DIR).resolve()
+    target = (base / subfolder).resolve()
+    if not target.is_relative_to(base):
+        raise ValueError("subfolder is outside the export directory")
+    return str(target)
+
+
 @app.route("/")
 def index():
     return render_template_string(HTML, immich_url=IMMICH_URL, export_dir=EXPORT_DIR)
@@ -170,7 +181,10 @@ def start_export():
     if not IMMICH_URL or not API_KEY:
         return jsonify({"error": "IMMICH_URL and IMMICH_API_KEY not configured"}), 500
 
-    output_dir = os.path.join(EXPORT_DIR, subfolder) if subfolder else EXPORT_DIR
+    try:
+        output_dir = resolve_output_dir(subfolder)
+    except ValueError:
+        return jsonify({"error": "subfolder must be inside the export directory"}), 400
 
     import uuid
     job_id = str(uuid.uuid4())
