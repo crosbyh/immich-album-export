@@ -33,6 +33,8 @@ the export directory (plus optional subfolder):
   When several photos share a filename, the first keeps it and the others get
   part of their asset ID added (`IMG_1-3f2a9c04.jpg`). Re-running an export made
   by an older version fetches any photos it overwrote.
+  Each format is tracked separately, so you can export originals and converted
+  copies to the same directory.
 - **Export Filename List** (`--mode filenames`) — writes `filenames.txt` with
   one original filename per line, no images.
 - **Export Album Backup** (`--mode backup`) — writes `album-backup.json`

@@ -139,3 +139,59 @@ def test_exported_files_get_normal_permissions(tmp_path):
     (tmp_path / "plain").write_bytes(b"")
     export(tmp_path, {A: ("x.jpg", b"a")})
     assert (tmp_path / "x.jpg").stat().st_mode == (tmp_path / "plain").stat().st_mode
+
+
+def test_originals_and_converted_files_are_both_kept(tmp_path):
+    album = {A: ("x.png", png("red"))}
+    assert export(tmp_path, album) == [A]
+    assert export(tmp_path, album, convert_to="jpeg") == [A]
+    assert sorted(files(tmp_path)) == ["x.jpeg", "x.png"]
+    assert export(tmp_path, album) == []
+    assert export(tmp_path, album, convert_to="jpeg") == []
+
+
+def test_converted_files_do_not_stop_originals_being_exported(tmp_path):
+    album = {A: ("x.png", png("red"))}
+    export(tmp_path, album, convert_to="jpeg")
+    assert export(tmp_path, album) == [A]
+    assert files(tmp_path)["x.png"] == png("red")
+
+
+def test_deleting_one_format_fetches_only_that_format(tmp_path):
+    album = {A: ("x.png", png("red")), B: ("y.png", png("blue"))}
+    export(tmp_path, album)
+    export(tmp_path, album, convert_to="jpeg")
+    (tmp_path / "x.jpeg").unlink()
+
+    assert export(tmp_path, album) == []
+    assert export(tmp_path, album, convert_to="jpeg") == [A]
+    assert sorted(files(tmp_path)) == ["x.jpeg", "x.png", "y.jpeg", "y.png"]
+
+
+def test_converting_to_the_same_extension_keeps_the_original(tmp_path):
+    album = {A: ("x.png", png("red") + b"trailing")}
+    export(tmp_path, album)
+    export(tmp_path, album, convert_to="png")
+    assert sorted(files(tmp_path)) == ["x-aaaaaaaa.png", "x.png"]
+    assert files(tmp_path)["x.png"] == png("red") + b"trailing"
+
+
+@pytest.mark.parametrize("old_format, new_format", [(None, "jpeg"), ("jpeg", None)])
+def test_older_export_counts_only_for_its_own_format(tmp_path, old_format, new_format):
+    name = "x.jpeg" if old_format else "x.png"
+    old_export(tmp_path, {A: name}, {name: b"old"})
+    album = {A: ("x.png", png("red"))}
+
+    assert export(tmp_path, album, convert_to=old_format) == []
+    assert export(tmp_path, album, convert_to=new_format) == [A]
+    assert export(tmp_path, album, convert_to=old_format) == []
+    assert files(tmp_path)[name] == b"old"
+
+
+def test_recovers_overwritten_conversions_after_exporting_originals(tmp_path):
+    old_export(tmp_path, {A: "x.jpeg", B: "x.jpeg"}, {"x.jpeg": b"one of them"})
+    album = {A: ("x.png", png("red")), B: ("x.webp", png("blue"))}
+
+    assert export(tmp_path, album) == [A, B]
+    assert export(tmp_path, album, convert_to="jpeg") == [A, B]
+    assert sorted(files(tmp_path)) == ["x-bbbbbbbb.jpeg", "x.jpeg", "x.png", "x.webp"]
