@@ -30,6 +30,9 @@ the export directory (plus optional subfolder):
   Exports are **differential**: a `.export-manifest.json` in the output
   directory records which assets have already been exported, and re-exports
   skip them. Delete a file (or the manifest) to force it to be fetched again.
+  When several photos share a filename, the first keeps it and the others get
+  part of their asset ID added (`IMG_1-3f2a9c04.jpg`). Re-running an export made
+  by an older version fetches any photos it overwrote.
 - **Export Filename List** (`--mode filenames`) — writes `filenames.txt` with
   one original filename per line, no images.
 - **Export Album Backup** (`--mode backup`) — writes `album-backup.json`

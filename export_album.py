@@ -8,12 +8,13 @@ from pathlib import Path
 
 import requests
 
+from export_directory import ExportDirectory
+
 IMMICH_URL = os.environ.get("IMMICH_URL", "").rstrip("/")
 API_KEY = os.environ.get("IMMICH_API_KEY", "")
 
 
 SEARCH_PAGE_SIZE = 1000  # spec maximum for /api/search/metadata
-MANIFEST_NAME = ".export-manifest.json"
 
 
 def check_server_version():
@@ -75,92 +76,29 @@ def download_asset(asset_id):
     return resp
 
 
-def convert_image(src_path, dest_path):
-    """Convert an image to the target format using Pillow."""
-    from PIL import Image
-
-    with Image.open(src_path) as img:
-        img = img.convert("RGB")
-        img.save(dest_path)
-
-
-def load_manifest(output_path):
-    """Load the differential-export manifest, tolerating a missing/corrupt file."""
-    try:
-        with open(output_path / MANIFEST_NAME) as f:
-            manifest = json.load(f)
-        if isinstance(manifest.get("assets"), dict):
-            return manifest
-    except (OSError, ValueError):
-        pass
-    return {"version": 1, "assets": {}}
-
-
-def save_manifest(output_path, manifest):
-    with open(output_path / MANIFEST_NAME, "w") as f:
-        json.dump(manifest, f, indent=2)
-
-
 def export_album(album_id, output_dir, convert_to=None, progress_callback=None):
     """Export all assets in an album to output_dir.
 
-    Differential: assets recorded in the directory's manifest whose files are
-    still on disk are skipped. Returns {"exported": n, "skipped": m}.
+    Differential: assets already exported to the directory are skipped.
+    Returns {"exported": n, "skipped": m}.
     progress_callback(current, total, filename) is called per asset if provided.
     """
-    output_path = Path(output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
+    directory = ExportDirectory(output_dir, convert_to)
 
     check_server_version()
     get_album_info(album_id)
-    assets = get_album_assets(album_id)
-    total = len(assets)
-
-    manifest = load_manifest(output_path)
+    files = directory.plan(get_album_assets(album_id))
     exported = 0
-    skipped = 0
 
-    for i, asset in enumerate(assets, 1):
-        original_name = asset["originalFileName"]
-        asset_id = asset["id"]
-
-        if convert_to:
-            stem = Path(original_name).stem
-            dest_name = f"{stem}.{convert_to}"
-        else:
-            dest_name = original_name
-
-        dest_file = output_path / dest_name
-
-        recorded_name = manifest["assets"].get(asset_id)
-        if recorded_name is not None and (output_path / recorded_name).exists():
-            skipped += 1
-            if progress_callback:
-                progress_callback(i, total, f"{dest_name} (skipped)")
-            continue
-
+    for i, file in enumerate(files, 1):
         if progress_callback:
-            progress_callback(i, total, dest_name)
+            progress_callback(i, len(files), f"{file.name} (skipped)" if file.exported else file.name)
+        if not file.exported:
+            resp = download_asset(file.asset_id)
+            directory.store(file, resp.iter_content(chunk_size=8192))
+            exported += 1
 
-        resp = download_asset(asset_id)
-
-        if convert_to:
-            tmp_file = output_path / f".tmp_{original_name}"
-            with open(tmp_file, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=8192):
-                    f.write(chunk)
-            convert_image(tmp_file, dest_file)
-            tmp_file.unlink()
-        else:
-            with open(dest_file, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=8192):
-                    f.write(chunk)
-
-        exported += 1
-        manifest["assets"][asset_id] = dest_name
-        save_manifest(output_path, manifest)
-
-    return {"exported": exported, "skipped": skipped}
+    return {"exported": exported, "skipped": len(files) - exported}
 
 
 def export_filename_list(album_id, output_dir):
